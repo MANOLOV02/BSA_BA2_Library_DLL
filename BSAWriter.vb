@@ -131,12 +131,12 @@ Namespace BethesdaArchive.Core
         End Class
 
         ''' <summary>Bit de "file type" del header BSA (offset 32) para una extensión, replicando la tabla
-        ''' del motor (SkyrimSE @0x1420298F0). El motor SALTEA todo archive cuyo fileFlags no tenga el bit
-        ''' del tipo pedido (RE: lookup 0x140CF18F0 / registro 0x140CF09F0: <c>test [archive+0x1b0], bit ; je skip</c>).
+        ''' del motor (SkyrimSE @0x1420CE990). El motor SALTEA todo archive cuyo fileFlags no tenga el bit
+        ''' del tipo pedido (RE: lookup 0x140EB62B0 / registro 0x140EB53B0: <c>test [archive+0x1b0], bit ; je skip</c>).
         ''' bit0 MESH · bit1 TEX · bit2 MENU · bit3 SND · bit4 VOICE · bit5 SHADER · bit6 TREE · bit7 FONT · 0x100 MISC (default).</summary>
         Private Shared Function FileTypeBit(fileName As String) As UInteger
             Dim ext = Path.GetExtension(If(fileName, "")).ToLowerInvariant()
-            ' Tabla EXACTA del motor (SkyrimSE_unpacked.exe @0x1420298F0, decodificada byte a byte):
+            ' Tabla EXACTA del motor (SkyrimSE_unpacked.exe @0x1420CE990, decodificada byte a byte):
             Select Case ext
                 Case ".kf", ".nif", ".egm", ".egt", ".tri", ".cmp", ".lst", ".dtl", ".btr", ".bto" : Return &H1UI  ' MESH
                 Case ".dds", ".tai", ".tga", ".bmp" : Return &H2UI                                                   ' TEX
