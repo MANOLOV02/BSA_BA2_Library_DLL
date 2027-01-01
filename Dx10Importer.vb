@@ -35,18 +35,18 @@ Namespace BethesdaArchive.Core
         ''' </summary>
         Public Shared Function SplitDdsBytes(ddsBytes As Byte()) As (Metadata As DdsMetadata, Payload As Byte())
             If ddsBytes Is Nothing OrElse ddsBytes.Length = 0 Then
-                Throw New ArgumentException("DDS vacío.", NameOf(ddsBytes))
+                Throw New ArgumentException("Empty DDS.", NameOf(ddsBytes))
             End If
             If Not HasDdsMagic(ddsBytes) Then
-                Throw New InvalidDataException("DDS inválido: falta magic 'DDS '.")
+                Throw New InvalidDataException("Invalid DDS: the 'DDS ' magic is missing.")
             End If
 
             Dim md = Loader.GetDdsMetadata(ddsBytes)
             If md Is Nothing OrElse Not md.Loaded Then
-                Throw New InvalidDataException("DDS inválido o formato no soportado.")
+                Throw New InvalidDataException("Invalid DDS or unsupported format.")
             End If
             If md.HeaderSize <= 0 OrElse md.HeaderSize > ddsBytes.Length Then
-                Throw New InvalidDataException("DDS truncado o header tamaño inválido.")
+                Throw New InvalidDataException("Truncated DDS or invalid header size.")
             End If
 
             Dim payloadLen As Integer = ddsBytes.Length - md.HeaderSize
@@ -66,7 +66,7 @@ Namespace BethesdaArchive.Core
         ''' </summary>
         Public Shared Function FromDdsBytes(ddsBytes As Byte(), relativePath As String) As VirtualEntry
             If String.IsNullOrWhiteSpace(relativePath) Then
-                Throw New ArgumentException("relativePath requerido.", NameOf(relativePath))
+                Throw New ArgumentException("relativePath is required.", NameOf(relativePath))
             End If
 
             Dim split = SplitDdsBytes(ddsBytes)
@@ -76,7 +76,7 @@ Namespace BethesdaArchive.Core
             Dim dir As String = "", fileName As String = ""
             PathUtil.SplitDirFile(relativePath, dir, fileName)
             If String.IsNullOrWhiteSpace(fileName) Then
-                Throw New InvalidDataException("Nombre de archivo relativo inválido.")
+                Throw New InvalidDataException("Invalid relative file name.")
             End If
 
             Return New VirtualEntry() With {
@@ -147,8 +147,8 @@ Namespace BethesdaArchive.Core
 
         ''' <summary>Convenience wrapper that reads a DDS file from disk and forwards to FromDdsBytes.</summary>
         Public Shared Function FromDdsFile(ddsPath As String, dataRoot As String) As VirtualEntry
-            If String.IsNullOrWhiteSpace(ddsPath) Then Throw New ArgumentException("ddsPath requerido.")
-            If Not File.Exists(ddsPath) Then Throw New FileNotFoundException("DDS no encontrado.", ddsPath)
+            If String.IsNullOrWhiteSpace(ddsPath) Then Throw New ArgumentException("ddsPath is required.")
+            If Not File.Exists(ddsPath) Then Throw New FileNotFoundException("DDS not found.", ddsPath)
 
             Dim bytes = File.ReadAllBytes(ddsPath)
             ' Signature is MakeRelativeUnderDataRoot(absPath, dataRoot): the absolute DDS path

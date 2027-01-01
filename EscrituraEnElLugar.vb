@@ -266,7 +266,7 @@ Public NotInheritable Class EscrituraEnElLugar
                     Catch exFlush As Exception
                         Borrar(copia)
                         copiaHecha = False
-                        causaCopia = "el respaldo no se pudo forzar a disco: " & exFlush.Message
+                        causaCopia = "the backup could not be flushed to disk: " & exFlush.Message
                     End Try
                 End If
             Catch ex As Exception
@@ -669,7 +669,7 @@ Public NotInheritable Class EscrituraEnElLugar
                 Return New DiarioDeEscritura(CarpetaDeDiarios)
             Catch ex As Exception
                 Throw New IOException(
-                    "No se pudo crear el diario de recuperacion. No se modifico ningun archivo.", ex)
+                    "Could not create the recovery journal. No file was modified.", ex)
             End Try
         End Function
         Private _confirmado As Boolean = False
@@ -687,7 +687,7 @@ Public NotInheritable Class EscrituraEnElLugar
         ''' alcanzaria: una excepcion tirada durante el desenrollado TAPA la original, y el usuario perderia
         ''' justamente el motivo.</para></summary>
         Public Sub Guardar(destino As String, cuerpo As Action(Of Stream))
-            If _confirmado Then Throw New InvalidOperationException("El lote ya fue confirmado.")
+            If _confirmado Then Throw New InvalidOperationException("The batch was already committed.")
             If String.IsNullOrEmpty(destino) Then Throw New ArgumentException("Empty path.", NameOf(destino))
             If cuerpo Is Nothing Then Throw New ArgumentNullException(NameOf(cuerpo))
 
@@ -724,7 +724,7 @@ Public NotInheritable Class EscrituraEnElLugar
                     Catch exFlush As Exception
                         Borrar(copia)
                         copiaHecha = False
-                        causaCopia = "el respaldo no se pudo forzar a disco: " & exFlush.Message
+                        causaCopia = "the backup could not be flushed to disk: " & exFlush.Message
                     End Try
                     End If
                 Catch ex As Exception
@@ -837,7 +837,7 @@ Public NotInheritable Class EscrituraEnElLugar
         ''' <para><see cref="Confirmar"/> se lleva la copia; deshacer recrea el archivo con sus bytes Y sus
         ''' atributos (ver <c>Deshacer</c>).</para></summary>
         Public Sub Eliminar(destino As String)
-            If _confirmado Then Throw New InvalidOperationException("El lote ya fue confirmado.")
+            If _confirmado Then Throw New InvalidOperationException("The batch was already committed.")
             If String.IsNullOrEmpty(destino) Then Throw New ArgumentException("Empty path.", NameOf(destino))
             If Not File.Exists(destino) Then Return          ' no-op: no hay nada que borrar
 
@@ -878,7 +878,7 @@ Public NotInheritable Class EscrituraEnElLugar
                 Catch exFlush As Exception
                     Borrar(copia)
                     copiaHecha = False
-                    causaCopia = "el respaldo no se pudo forzar a disco: " & exFlush.Message
+                    causaCopia = "the backup could not be flushed to disk: " & exFlush.Message
                 End Try
                 End If
             Catch ex As Exception
@@ -1059,20 +1059,20 @@ Public NotInheritable Class EscrituraEnElLugar
             Try
                 If _diario IsNot Nothing Then _diario.MarcarResuelto()
             Catch ex As Exception
-                Return "Los archivos se restauraron, pero el diario de recuperacion no se pudo marcar " &
-                       "como resuelto: " & ex.Message
+                Return "The files were restored, but the recovery journal could not be marked " &
+                       "as resolved: " & ex.Message
             End Try
 
             Dim sobrantes = LimpiarCopiasPropias()
             If sobrantes.Count > 0 Then
-                Return "Los archivos se restauraron, pero estos respaldos no se pudieron borrar: " &
+                Return "The files were restored, but these backups could not be deleted: " &
                        String.Join(", ", sobrantes)
             End If
 
             If _diario IsNot Nothing AndAlso Not _diario.Cerrar() Then
-                Return "Los archivos se restauraron y sus respaldos se borraron, pero el diario de " &
-                       "recuperacion ya resuelto no se pudo eliminar. La limpieza se reintenta en el " &
-                       "proximo arranque."
+                Return "The files were restored and their backups deleted, but the recovery " &
+                       "journal, already resolved, could not be removed. The cleanup is retried on the " &
+                       "next start."
             End If
             Return ""
         End Function
@@ -1126,12 +1126,12 @@ Public NotInheritable Class EscrituraEnElLugar
                             ' carpeta volvio a estar limpia.
                             If File.Exists(e.Destino) Then
                                 Throw New IOException(
-                                    "El archivo creado por la transaccion fallida sigue existiendo.")
+                                    "The file created by the failed transaction still exists.")
                             End If
-                            vueltos.Add(IO.Path.GetFileName(e.Destino) & " (creado, se quita)")
+                            vueltos.Add(IO.Path.GetFileName(e.Destino) & " (created, removed)")
                         Catch
-                            caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' se creo en este guardado y " &
-                                       "NO se pudo quitar; borralo a mano si no lo querias")
+                            caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' was created by this save and " &
+                                       "could NOT be removed; delete it by hand if you did not want it")
                         End Try
                     End If
                     Continue For
@@ -1145,8 +1145,8 @@ Public NotInheritable Class EscrituraEnElLugar
                 ' (La etapa de CREACION no llega hasta acá: la resuelve la rama de arriba, que no necesita
                 ' copia porque deshacerla es borrar.)
                 If Not File.Exists(e.Copia) Then
-                    caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' NO se pudo devolver: su respaldo " &
-                               $"'{IO.Path.GetFileName(e.Copia)}' ya no esta en disco")
+                    caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' could NOT be put back: its backup " &
+                               $"'{IO.Path.GetFileName(e.Copia)}' is no longer on disk")
                     Continue For
                 End If
                 Try
@@ -1158,7 +1158,7 @@ Public NotInheritable Class EscrituraEnElLugar
                     ' unico ejemplar sin que nadie lo dijera. Un rollback que miente es peor que uno que
                     ' falla.
                     If Not MismoContenido(e.Copia, e.Destino) Then
-                        Throw New IOException("El destino restaurado no coincide con su respaldo.")
+                        Throw New IOException("The restored target does not match its backup.")
                     End If
                     ' ⛔ BORRADO: el archivo se habia ido, asi que recrearlo NO alcanza con los bytes — hay
                     ' que devolverle SUS atributos. El respaldo paso por `LimpiarAtributos` (si no, la copia
@@ -1180,12 +1180,12 @@ Public NotInheritable Class EscrituraEnElLugar
                             Dim esperados = AtributosRestaurables(e.Atributos)
                             File.SetAttributes(e.Destino, esperados)
                             If AtributosRestaurables(File.GetAttributes(e.Destino)) <> esperados Then
-                                Throw New IOException("No se restauraron los atributos originales.")
+                                Throw New IOException("The original attributes were not restored.")
                             End If
                         Catch ex As Exception
                             advertencias.Add(
-                                $"  · '{IO.Path.GetFileName(e.Destino)}' recupero sus bytes, pero NO sus " &
-                                $"atributos originales ({e.Atributos}): {ex.Message}")
+                                $"  · '{IO.Path.GetFileName(e.Destino)}' got its bytes back, but NOT its " &
+                                $"original attributes ({e.Atributos}): {ex.Message}")
                         End Try
                     End If
                     ' ⛔⛔ LA COPIA NO SE BORRA ACA. Antes se borraba "probada redundante", y eso rompia el
@@ -1196,31 +1196,31 @@ Public NotInheritable Class EscrituraEnElLugar
                     ' `CerrarRollbackTerminadoSinTirar`.
                     vueltos.Add(IO.Path.GetFileName(e.Destino))
                 Catch
-                    caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' NO se pudo devolver; su version " &
-                               $"anterior esta en '{IO.Path.GetFileName(e.Copia)}'")
+                    caidos.Add($"  · '{IO.Path.GetFileName(e.Destino)}' could NOT be put back; its previous " &
+                               $"version is in '{IO.Path.GetFileName(e.Copia)}'")
                 End Try
             Next
             ' ⛔ EL INFORME SALE SI HAY ALGO QUE DECIR, y "algo" incluye una advertencia sola.
             If caidos.Count = 0 AndAlso advertencias.Count = 0 Then Return ""
             Dim sb As New Text.StringBuilder()
             If caidos.Count > 0 Then
-                sb.Append("El guardado se deshizo, pero ")
+                sb.Append("The save was undone, but ")
                 sb.Append(caidos.Count)
-                sb.Append(" archivo(s) no volvieron solos:")
+                sb.Append(" file(s) did not come back on their own:")
                 sb.Append(Environment.NewLine)
                 sb.Append(String.Join(Environment.NewLine, caidos))
             End If
 
             If advertencias.Count > 0 Then
                 If sb.Length > 0 Then sb.Append(Environment.NewLine)
-                sb.Append("Archivos recuperados con atributos incompletos:")
+                sb.Append("Files recovered with incomplete attributes:")
                 sb.Append(Environment.NewLine)
                 sb.Append(String.Join(Environment.NewLine, advertencias))
             End If
 
             If vueltos.Count > 0 Then
                 sb.Append(Environment.NewLine)
-                sb.Append("Si volvieron: ")
+                sb.Append("These did come back: ")
                 sb.Append(String.Join(", ", vueltos))
             End If
             Return sb.ToString()

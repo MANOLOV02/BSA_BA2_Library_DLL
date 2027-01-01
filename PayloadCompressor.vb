@@ -53,7 +53,7 @@ Namespace BethesdaArchive.Core
                                                    preset As Ba2WriterCommon.ZlibPreset) As CompressedPayload
             If rawData Is Nothing Then rawData = Array.Empty(Of Byte)()
             If rawData.LongLength > Integer.MaxValue Then
-                Throw New InvalidDataException("BA2 GNRL: archivo demasiado grande (>2GiB).")
+                Throw New InvalidDataException("BA2 GNRL: file too large (>2GiB).")
             End If
 
             Dim decomp As UInteger = CUInt(rawData.Length)
@@ -115,7 +115,7 @@ Namespace BethesdaArchive.Core
         Public Shared Function CompressForBsa(rawData As Byte(), wantCompressed As Boolean) As CompressedPayload
             If rawData Is Nothing Then rawData = Array.Empty(Of Byte)()
             If rawData.LongLength > Integer.MaxValue Then
-                Throw New InvalidDataException("BSA: archivo demasiado grande (>2GiB).")
+                Throw New InvalidDataException("BSA: file too large (>2GiB).")
             End If
 
             Dim decomp As UInteger = CUInt(rawData.Length)

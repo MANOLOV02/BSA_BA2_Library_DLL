@@ -152,16 +152,16 @@ Namespace BethesdaArchive.Core
 
         '===================== PARTE 1: HEADER FIELDS + PAYLOAD BUILDER =====================
         Public Shared Sub Write(output As Stream, entriesIn As IEnumerable(Of VirtualEntry), opts As Options)
-            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Stream inválido.")
+            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Invalid stream.")
             If opts Is Nothing Then opts = New Options()
             Dim enc = If(opts.Encoding, Encoding.UTF8)
 
             ' ---- Normalización de entradas ----
             Dim entries = entriesIn?.ToList()
-            If entries Is Nothing OrElse entries.Count = 0 Then Throw New InvalidOperationException("No hay entradas.")
+            If entries Is Nothing OrElse entries.Count = 0 Then Throw New InvalidOperationException("There are no entries.")
             For Each e In entries
                 e.Directory = PathUtil.NormalizeSlash(e.Directory)
-                If String.IsNullOrEmpty(e.FileName) Then Throw New InvalidDataException("Entry sin FileName.")
+                If String.IsNullOrEmpty(e.FileName) Then Throw New InvalidDataException("Entry without a FileName.")
                 If e.Data Is Nothing Then e.Data = Array.Empty(Of Byte)()
             Next
 
@@ -317,7 +317,7 @@ Namespace BethesdaArchive.Core
 
                 ' === sizeField (low 30 bits = bytes-on-disk of the entry block) ===
                 Dim sizeNoFlags As Long = CLng(namesBytes) + dataBytes
-                If sizeNoFlags > &H3FFFFFFFUI Then Throw New OverflowException($"BSA: sizeField demasiado grande ({sizeNoFlags}).")
+                If sizeNoFlags > &H3FFFFFFFUI Then Throw New OverflowException($"BSA: sizeField too large ({sizeNoFlags}).")
                 Dim sizeField As UInteger = CUInt(sizeNoFlags)
                 If (wantCompressed Xor opts.GlobalCompressed) Then sizeField = sizeField Or ICOMPRESSION
                 rec.SizeField = sizeField
@@ -357,11 +357,11 @@ Namespace BethesdaArchive.Core
             For Each g In groups
                 Dim bzLen As Integer = If(hasDirStrings, dirBzLenByDir(g.Key), 0)
 
-                If cursor < 0 OrElse cursor > UInteger.MaxValue Then Throw New OverflowException("Offset carpeta > 4GB.")
+                If cursor < 0 OrElse cursor > UInteger.MaxValue Then Throw New OverflowException("Folder offset > 4GB.")
                 offsetFolderBlockByDir(g.Key) = CUInt(cursor)          ' inicio del BZString de la carpeta
 
                 Dim firstEntry = cursor + bzLen
-                If firstEntry < 0 OrElse firstEntry > UInteger.MaxValue Then Throw New OverflowException("Offset file-entry > 4GB.")
+                If firstEntry < 0 OrElse firstEntry > UInteger.MaxValue Then Throw New OverflowException("File-entry offset > 4GB.")
                 offsetFileEntryByDir(g.Key) = CUInt(firstEntry)        ' (por si lo necesitás en otras partes)
 
                 cursor += bzLen + CLng(FILE_ENTRY_SIZE) * g.Count()
@@ -436,7 +436,7 @@ Namespace BethesdaArchive.Core
             ' Al terminar los zstrings, debemos estar exactamente donde empieza la DATA
             Dim expectedPos As Long = posFileData
             If output.Position <> expectedPos Then
-                Throw New InvalidDataException($"Desalineado: fin de tabla de nombres={output.Position}, esperado posFileData={expectedPos}.")
+                Throw New InvalidDataException($"Misaligned: end of the name table={output.Position}, expected posFileData={expectedPos}.")
             End If
 
             ' DATA: escribir cada bloque en el mismo orden usado para asignar OffsetAbs.

@@ -271,10 +271,10 @@ Namespace BethesdaArchive.Core
         ''' </summary>
         Friend Shared Sub ValidateVersionAndCompression(version As UInteger, compressionFormat As CompressionFormat, typeTag As String)
             If version <> 1UI AndAlso version <> 2UI AndAlso version <> 3UI AndAlso version <> 7UI AndAlso version <> 8UI Then
-                Throw New InvalidDataException(typeTag & " admite Version=1,2,3,7,8.")
+                Throw New InvalidDataException(typeTag & " supports Version=1,2,3,7,8.")
             End If
             If compressionFormat = CompressionFormat.Lz4 AndAlso version <> 3UI Then
-                Throw New InvalidDataException("LZ4 solo válido con BA2 Version=3.")
+                Throw New InvalidDataException("LZ4 is only valid with BA2 Version=3.")
             End If
         End Sub
 
@@ -330,7 +330,7 @@ Namespace BethesdaArchive.Core
             Dim nameTableOffset As ULong = CULng(output.Position)
             For Each full In names
                 Dim nb = enc.GetBytes(full)
-                If nb.Length > UShort.MaxValue Then Throw New InvalidDataException("Nombre demasiado largo para string table (u16).")
+                If nb.Length > UShort.MaxValue Then Throw New InvalidDataException("Name too long for the string table (u16).")
                 WriteU16(output, CUShort(nb.Length))
                 output.Write(nb, 0, nb.Length)
             Next
@@ -387,7 +387,7 @@ Namespace BethesdaArchive.Core
         ''' Compresión: ZLIB (RFC1950). Si comp >= raw => store (CompressedSize = 0).
         ''' </summary>
         Public Shared Sub Write(output As Stream, entries As IEnumerable(Of VirtualEntry), opts As Options)
-            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Stream inválido.")
+            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Invalid stream.")
             ArgumentNullException.ThrowIfNull(entries)
             If opts Is Nothing Then opts = New Options()
 
@@ -396,7 +396,7 @@ Namespace BethesdaArchive.Core
 
             Dim enc = If(opts.Encoding, Encoding.UTF8)
             Dim list = entries.ToList()
-            If list.Count = 0 Then Throw New ArgumentException("No hay entradas.")
+            If list.Count = 0 Then Throw New ArgumentException("There are no entries.")
 
             ' Normalizar rutas lógicas
             For Each ve In list
@@ -425,10 +425,10 @@ Namespace BethesdaArchive.Core
 
                 ' Validate DX10 metadata (always required, regardless of PreCompressed). The caller
                 ' is responsible for populating these fields from the source DDS header.
-                If ve.Width <= 0 OrElse ve.Height <= 0 Then Throw New InvalidDataException("DX10: Width/Height inválidos.")
-                If ve.MipCount <= 0 Then Throw New InvalidDataException("DX10: MipCount inválido.")
-                If ve.Faces <= 0 Then Throw New InvalidDataException("DX10: Faces inválido.")
-                If ve.DxgiFormat < 0 OrElse ve.DxgiFormat > 255 Then Throw New InvalidDataException("DX10: DxgiFormat inválido (0..255).")
+                If ve.Width <= 0 OrElse ve.Height <= 0 Then Throw New InvalidDataException("DX10: invalid Width/Height.")
+                If ve.MipCount <= 0 Then Throw New InvalidDataException("DX10: invalid MipCount.")
+                If ve.Faces <= 0 Then Throw New InvalidDataException("DX10: invalid Faces.")
+                If ve.DxgiFormat < 0 OrElse ve.DxgiFormat > 255 Then Throw New InvalidDataException("DX10: invalid DxgiFormat (0..255).")
                 ' No hay "faces" que derivar acá: la entrada DX10 del BA2 no tiene campo de tamaño de
                 ' array. Sólo lleva `Dx10_Flags` (1 = cubemap, ver abajo) más MipCount, formato y
                 ' TileMode — un Texture2DArray de N elementos no es representable en este formato;
@@ -643,13 +643,13 @@ Namespace BethesdaArchive.Core
         ''' Compresión: zlib/Deflate. Si no comprime mejor, se guarda sin comprimir (CompSize=0).
         ''' </summary>
         Public Shared Sub Write(output As Stream, entries As IEnumerable(Of VirtualEntry), opts As Options)
-            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Stream inválido.", NameOf(output))
+            If output Is Nothing OrElse Not output.CanWrite Then Throw New ArgumentException("Invalid stream.", NameOf(output))
             ArgumentNullException.ThrowIfNull(entries)
             If opts Is Nothing Then opts = New Options()
 
             Dim enc = If(opts.Encoding, Encoding.UTF8)
             Dim list = entries.ToList()
-            If list.Count = 0 Then Throw New InvalidDataException("No hay entradas (GNRL).")
+            If list.Count = 0 Then Throw New InvalidDataException("There are no entries (GNRL).")
 
             ' Normalizar paths lógicos
             For Each ve In list

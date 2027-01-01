@@ -958,18 +958,27 @@ Namespace BethesdaArchive.Core
                 huella = HuellaDeArchivo(archivePath)
             Catch ex As Exception When EsFalloTransitorio(ex)
                 Throw New IOException(
-                    $"no se pudo LEER '{Path.GetFileName(archivePath)}' para comprobarlo contra su sello " &
-                    "despues del volcado. El entregable NO se declara roto: no se pudo mirar. El `.new` y " &
-                    "su sello se CONSERVAN; cerra lo que tenga tomado el archive y re-empaqueta." &
+                    $"could not READ '{Path.GetFileName(archivePath)}' to check it against its seal " &
+                    "after writing it. The deliverable is NOT declared broken: it could not be read. The `.new` and " &
+                    "its seal are KEPT; close whatever is holding the archive and pack again." &
                     Environment.NewLine & ex.Message, ex)
             End Try
             If registro.Coincide(huella) Then Return
             Throw New InvalidDataException(
-                $"el volcado de '{Path.GetFileName(newPath)}' sobre '{Path.GetFileName(archivePath)}' no " &
-                $"dejo el archive completo (sello: {registro}; entregable: {huella}). El `.new` y su sello " &
-                "se CONSERVAN (es la unica copia integra); re-empaqueta para que la recuperacion lo vuelva " &
-                "a intentar.")
+                $"writing '{Path.GetFileName(newPath)}' over '{Path.GetFileName(archivePath)}' did not " &
+                $"leave the archive complete (seal: {registro}; deliverable: {huella}). The `.new` and its seal " &
+                "are KEPT (it is the only intact copy); pack again so that the recovery tries it " &
+                "once more.")
         End Sub
+
+        ''' <summary>El veredicto de un `.new` que no es el que su sello registra (<paramref name="huella"/>: lo que hay en disco).</summary>
+        Private Shared Function ElDiscoCambio(newPath As String, archivePath As String, registro As RegistroDeSello, huella As RegistroDeSello) As InvalidDataException
+            Return New InvalidDataException(
+                $"'{Path.GetFileName(newPath)}' is not the one its seal records (seal: {registro}; " &
+                $"disk: {huella}): the disk changed underneath. It is neither written over " &
+                $"'{Path.GetFileName(archivePath)}' nor deleted — it is the only copy. If the problem " &
+                "persists, delete both by hand and pack again.")
+        End Function
 
         ''' <summary>True cuando el fallo es de ACCESO (alguien tiene el archivo tomado, el antivirus lo
         ''' esta escaneando, no hubo permiso) y NO de CONTENIDO.
@@ -1072,8 +1081,8 @@ Namespace BethesdaArchive.Core
 
             If fallos.Count > 0 Then
                 Throw New InvalidDataException(
-                    $"{fallos.Count} archive(s) del set quedaron con un volcado pendiente que no se pudo " &
-                    "resolver. Los demás SÍ se repararon." & Environment.NewLine &
+                    $"{fallos.Count} archive(s) of the set were left with a pending write that could not be " &
+                    "resolved. The others WERE repaired." & Environment.NewLine &
                     String.Join(Environment.NewLine, fallos))
             End If
         End Sub
@@ -1158,10 +1167,14 @@ Namespace BethesdaArchive.Core
                 ' lector en vuelo?). Antes esto compartia veredicto con "no verifica" y le decia al usuario
                 ' que el disco habia cambiado abajo y que borrara los dos archivos A MANO — sobre un par
                 ' perfectamente sano. Nada se toco y el reintento es gratis.
+#If DEBUG Then
+                ' PackRecuperacionGate J's mutant: the read that failed gets the verdict of a changed disk, as before
+                If Ba2GateMutants.IsOn("pack-transient-as-changed") Then Throw ElDiscoCambio(newPath, archivePath, registro, Nothing)
+#End If
                 Throw New IOException(
-                    $"no se pudo LEER '{Path.GetFileName(newPath)}' para comprobarlo contra su sello. " &
-                    "NADA se cambio: el entregable y el par quedan como estaban. Cerra lo que tenga tomado " &
-                    $"ese archivo y re-empaqueta." & Environment.NewLine & ex.Message, ex)
+                    $"could not READ '{Path.GetFileName(newPath)}' to check it against its seal. " &
+                    "NOTHING was changed: the deliverable and the pair stay as they were. Close whatever is holding " &
+                    $"that file and pack again." & Environment.NewLine & ex.Message, ex)
             End Try
 
             If Not registro.Coincide(huellaNew) Then
@@ -1169,11 +1182,7 @@ Namespace BethesdaArchive.Core
                 ' que su verify paso en otra corrida; si hoy los bytes no son esos, el disco cambio abajo
                 ' nuestro y no sabemos cual de los dos archivos es el sano. Es la misma ley que
                 ' EscrituraEnElLugar aplica en GuardarConCopia: sin red no se trunca.
-                Throw New InvalidDataException(
-                    $"'{Path.GetFileName(newPath)}' no es el que su sello registra (sello: {registro}; " &
-                    $"disco: {huellaNew}): el disco cambio abajo. No se vuelca sobre " &
-                    $"'{Path.GetFileName(archivePath)}' ni se borra — es la unica copia. Si el problema " &
-                    "persiste, borra los dos a mano y re-empaqueta.")
+                Throw ElDiscoCambio(newPath, archivePath, registro, huellaNew)
             End If
 
             ' ⚠️ TRAMPA VB: `Sub() tocado = True` es una ASIGNACION. En un `Function()` el MISMO texto seria
@@ -1214,19 +1223,19 @@ Namespace BethesdaArchive.Core
                         yaEstaba = registro.Coincide(HuellaDeArchivo(archivePath))
                     Catch exLect As Exception When EsFalloTransitorio(exLect)
                         Throw New IOException(
-                            $"no se pudo comprometer '{Path.GetFileName(newPath)}' sobre " &
-                            $"'{Path.GetFileName(archivePath)}': el destino no se pudo abrir NI leer para " &
-                            "saber si el volcado ya estaba hecho. NADA se cambio y el par se CONSERVA; " &
-                            "cerra lo que tenga tomado el archive y re-empaqueta." &
+                            $"could not commit '{Path.GetFileName(newPath)}' over " &
+                            $"'{Path.GetFileName(archivePath)}': the target could be neither opened NOR read to " &
+                            "tell whether the write was already done. NOTHING was changed and the pair is KEPT; " &
+                            "close whatever is holding the archive and pack again." &
                             Environment.NewLine & exLect.Message, ex)
                     End Try
                     If Not yaEstaba Then
                         Throw New InvalidDataException(
-                            $"no se pudo comprometer '{Path.GetFileName(newPath)}' sobre " &
-                            $"'{Path.GetFileName(archivePath)}': el destino no se pudo abrir (¿un lector en " &
-                            "vuelo?) y lo que hay en disco NO es el archive nuevo. El `.new` y su sello se " &
-                            "CONSERVAN (es la unica copia integra); cerra lo que tenga tomado el archive y " &
-                            "re-empaqueta.", ex)
+                            $"could not commit '{Path.GetFileName(newPath)}' over " &
+                            $"'{Path.GetFileName(archivePath)}': the target could not be opened (is something " &
+                            "reading it?) and what is on disk is NOT the new archive. The `.new` and its seal are " &
+                            "KEPT (it is the only intact copy); close whatever is holding the archive and " &
+                            "pack again.", ex)
                     End If
                     ' El entregable ES, byte por byte, el que el sello registra: el volcado YA estaba hecho
                     ' y lo unico que faltaba era limpiar el par. Se limpia abajo y se sigue.
@@ -1239,10 +1248,10 @@ Namespace BethesdaArchive.Core
                     ' `ex.Message` va EMBEBIDO (patron de FomodExporter) porque los dialogos muestran solo
                     ' `.Message`: sin eso el usuario no ve cual de los dos fue ni las dos huellas.
                     Throw New InvalidDataException(
-                        $"el volcado de '{Path.GetFileName(newPath)}' sobre " &
-                        $"'{Path.GetFileName(archivePath)}' no dejo el archive completo: el entregable " &
-                        "quedo a medias. El `.new` y su sello se CONSERVAN (es la unica copia integra); " &
-                        "re-empaqueta para que la recuperacion lo vuelva a intentar." &
+                        $"writing '{Path.GetFileName(newPath)}' over " &
+                        $"'{Path.GetFileName(archivePath)}' did not leave the archive complete: the deliverable " &
+                        "was left half-written. The `.new` and its seal are KEPT (it is the only intact copy); " &
+                        "pack again so that the recovery tries it once more." &
                         Environment.NewLine & ex.Message, ex)
                 End If
             End Try
@@ -1402,20 +1411,24 @@ Namespace BethesdaArchive.Core
                         ' archivo: se pasa tal cual, sin re-etiquetarlo de "a medias".
                         Throw
                     End If
+#If DEBUG Then
+                    ' PackRecuperacionGate K's mutant: an archive nobody touched is reported as half-written
+                    If Ba2GateMutants.IsOn("pack-untouched-as-half") Then destinoTocado = True
+#End If
                     If Not destinoTocado Then
                         ' CONTRATO de VolcarEncima: el callback nunca corrio ⇒ el destino esta
                         ' byte-identico a como estaba. No se le dice al usuario que quedo a medias, que lo
                         ' mandaria a pisar un archive BUENO.
                         Throw New InvalidDataException(
-                            $"'{Path.GetFileName(archivePath)}' NO se modifico: el archive no se pudo abrir " &
-                            "para escribir (¿un lector en vuelo?, ¿el juego abierto?). Tu archive esta " &
-                            "INTACTO y el `.new` con su sello se CONSERVAN; cerra lo que lo tenga tomado y " &
-                            "re-empaqueta." & Environment.NewLine & ex.Message, ex)
+                            $"'{Path.GetFileName(archivePath)}' was NOT modified: the archive could not be opened " &
+                            "for writing (is something reading it? is the game open?). Your archive is " &
+                            "INTACT and the `.new` with its seal are KEPT; close whatever is holding it and " &
+                            "pack again." & Environment.NewLine & ex.Message, ex)
                     End If
                     Throw New InvalidDataException(
-                        $"el volcado sobre '{Path.GetFileName(archivePath)}' se corto DESPUES de empezar a " &
-                        "escribir: el entregable quedo a medias. El `.new` y su sello se CONSERVAN (es la " &
-                        "unica copia integra); re-empaqueta para que la recuperacion lo vuelva a intentar." &
+                        $"writing over '{Path.GetFileName(archivePath)}' was cut off AFTER it had started: " &
+                        "the deliverable was left half-written. The `.new` and its seal are KEPT (it is the " &
+                        "only intact copy); pack again so that the recovery tries it once more." &
                         Environment.NewLine & ex.Message, ex)
                 End Try
 
@@ -2345,9 +2358,9 @@ Namespace BethesdaArchive.Core
             ' UnpackParcialException, que es donde esta el por que entero.
             If result.Fallos.Count > 0 Then
                 Throw New UnpackParcialException(
-                    $"{result.Fallos.Count} archivo(s) no se pudieron escribir. Los archives que los " &
-                    "contienen NO se borraron y todo lo demas si se extrajo: arregla lo de abajo y volve a " &
-                    "correr Unpack, que sigue donde quedo." & Environment.NewLine &
+                    $"{result.Fallos.Count} file(s) could not be written. The archives that " &
+                    "contain them were NOT deleted and everything else was extracted: fix what is listed below and run " &
+                    "Unpack again, which resumes where it stopped." & Environment.NewLine &
                     String.Join(Environment.NewLine, result.Fallos), result)
             End If
 
