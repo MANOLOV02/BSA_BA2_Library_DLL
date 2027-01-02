@@ -72,6 +72,10 @@
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
       <_Parameter1>Ba2ManagerSaveGate</_Parameter1>
     </AssemblyAttribute>
+    <!-- Tools/PackRecuperacionGate J y K: prende los dos mutantes de los mensajes (Ba2GateMutants, solo Debug). -->
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>PackRecuperacionGate</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\DirectXTextWrapper\DirectXTexWrapper.vcxproj" />

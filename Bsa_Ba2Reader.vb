@@ -13,7 +13,8 @@ Namespace BethesdaArchive.Core
     ''' <summary>DEBUG ONLY: the directed mutants of the BA2 library's gates (ParityGate ba2-extract-prefix, Ba2ManagerSaveGate H4), the
     ''' library's one switch - it cannot see FO4_Base_Library's (Fo4GBufferConstants.GateMutantOn): the dependency goes the other way.
     ''' Names: "ba2-prefix-first-chunk-only", "ba2-prefix-dx10-skip-magic", "bsa-prefix-uncut" (ExtractPrefix), "ba2-writer-tile8"
-    ''' (Ba2WriterDX10), "ba2-payloadsource-throws" (GetPayloadSource). Nothing = the library as it is. A Release build has no branch.</summary>
+    ''' (Ba2WriterDX10), "ba2-payloadsource-throws" (GetPayloadSource), "pack-transient-as-changed" and
+    ''' "pack-untouched-as-half" (ArchivePackager; PackRecuperacionGate J and K). Nothing = the library as it is. A Release build has no branch.</summary>
     Friend Module Ba2GateMutants
         Friend Name As String = Nothing
         Friend Function IsOn(n As String) As Boolean
@@ -108,7 +109,7 @@ Namespace BethesdaArchive.Core
         End Property
 
         Private Shared Function DetectAndOpen(fs As Stream, enc As Encoding) As IArchiveImpl
-            If Not fs.CanSeek Then Throw New ArgumentException("El Stream debe soportar Seek")
+            If Not fs.CanSeek Then Throw New ArgumentException("The Stream must support Seek")
             Dim start = fs.Position
             ' BA2-016: single 4-byte magic read, then compare both ways — detection only, no bytes
             ' are written. BA2 "BTDX" = 42 54 44 58; BSA "BSA\0" = 42 53 41 00 (u32 LE 0x00415342).
@@ -120,7 +121,7 @@ Namespace BethesdaArchive.Core
                     If BitConverter.ToUInt32(magicBytes, 0) = &H415342UI Then Return New BsaImpl(fs, enc)
                 End If
             End Using
-            Throw New InvalidDataException("Formato no reconocido (BSA SSE o BA2 FO4).")
+            Throw New InvalidDataException("Unrecognized format (SSE BSA or FO4 BA2).")
         End Function
 
         Public Sub Dispose() Implements IDisposable.Dispose
@@ -196,10 +197,10 @@ Namespace BethesdaArchive.Core
         ''' </summary>
         Friend Function Lz4DecompressStrict(packed As Byte(), expected As Integer) As Byte()
             If expected <= 0 Then
-                Throw New InvalidDataException("LZ4: 'expected' debe ser > 0 para decodificación estricta.")
+                Throw New InvalidDataException("LZ4: 'expected' must be > 0 for strict decoding.")
             End If
             If packed Is Nothing OrElse packed.Length = 0 Then
-                Throw New InvalidDataException("LZ4: buffer vacío.")
+                Throw New InvalidDataException("LZ4: empty buffer.")
             End If
 
             ' ---- Detección de FRAME / SKIPPABLE por magic ----
@@ -232,12 +233,12 @@ Namespace BethesdaArchive.Core
                         If skippable Then
                             ' magic + length (u32 LE) + payload skippable
                             msIn.Position += 4
-                            If msIn.Length - msIn.Position < 4 Then Throw New InvalidDataException("LZ4 frame: skippable sin longitud.")
+                            If msIn.Length - msIn.Position < 4 Then Throw New InvalidDataException("LZ4 frame: skippable without a length.")
                             Dim len0 = msIn.ReadByte(), len1 = msIn.ReadByte(), len2 = msIn.ReadByte(), len3 = msIn.ReadByte()
                             If len0 < 0 OrElse len1 < 0 OrElse len2 < 0 OrElse len3 < 0 Then Throw New EndOfStreamException()
                             Dim skipLen As Integer = CInt(len0) Or (CInt(len1) << 8) Or (CInt(len2) << 16) Or (CInt(len3) << 24)
                             Dim newPos = msIn.Position + skipLen
-                            If newPos > msIn.Length Then Throw New InvalidDataException("LZ4 frame: skippable excede el buffer.")
+                            If newPos > msIn.Length Then Throw New InvalidDataException("LZ4 frame: skippable exceeds the buffer.")
                             msIn.Position = newPos
                             Continue While
                         ElseIf frame Then
@@ -248,13 +249,13 @@ Namespace BethesdaArchive.Core
                             Continue While
                         Else
                             ' bytes inesperados entre frames → error duro; no “probamos” nada
-                            Throw New InvalidDataException("LZ4 frame: bytes inesperados entre frames/skippables.")
+                            Throw New InvalidDataException("LZ4 frame: unexpected bytes between frames/skippables.")
                         End If
                     End While
 
                     Dim outB = msOut.ToArray()
                     If outB.Length <> expected Then
-                        Throw New InvalidDataException($"LZ4 frame: tamaño descomprimido {outB.Length} != esperado {expected}.")
+                        Throw New InvalidDataException($"LZ4 frame: decompressed size {outB.Length} != expected {expected}.")
                     End If
                     Return outB
                 End Using
@@ -263,10 +264,10 @@ Namespace BethesdaArchive.Core
                 Dim outBytes As Byte() = New Byte(expected - 1) {}
                 Dim written As Integer = K4os.Compression.LZ4.LZ4Codec.Decode(packed, 0, packed.Length, outBytes, 0, expected)
                 If written < 0 Then
-                    Throw New InvalidDataException("LZ4 raw: error de decodificación.")
+                    Throw New InvalidDataException("LZ4 raw: decoding error.")
                 End If
                 If written <> expected Then
-                    Throw New InvalidDataException($"LZ4 raw: tamaño descomprimido {written} != esperado {expected}.")
+                    Throw New InvalidDataException($"LZ4 raw: decompressed size {written} != expected {expected}.")
                 End If
                 Return outBytes
             End If
@@ -281,15 +282,15 @@ Namespace BethesdaArchive.Core
         ''' - Exige que el output tenga exactamente 'expected' bytes (tamaño del chunk header).
         ''' </summary>
         Friend Function ZlibDecompressStrict(packed As Byte(), expected As Integer) As Byte()
-            If expected <= 0 Then Throw New InvalidDataException("Zlib: 'expected' debe ser > 0.")
-            If packed Is Nothing OrElse packed.Length = 0 Then Throw New InvalidDataException("Zlib: buffer vacío.")
-            If packed.Length < 2 Then Throw New InvalidDataException("Zlib: buffer demasiado corto (faltan CMF/FLG).")
+            If expected <= 0 Then Throw New InvalidDataException("Zlib: 'expected' must be > 0.")
+            If packed Is Nothing OrElse packed.Length = 0 Then Throw New InvalidDataException("Zlib: empty buffer.")
+            If packed.Length < 2 Then Throw New InvalidDataException("Zlib: buffer too short (CMF/FLG missing).")
 
             ' Validación de cabecera ZLIB: CMF/FLG
             Dim cmf As Integer = packed(0)
             Dim flg As Integer = packed(1)
-            If (cmf And &HF) <> 8 Then Throw New InvalidDataException("Zlib: CM != 8 (no es deflate).")
-            If (((cmf << 8) + flg) Mod 31) <> 0 Then Throw New InvalidDataException("Zlib: header CMF/FLG inválido (mod31).")
+            If (cmf And &HF) <> 8 Then Throw New InvalidDataException("Zlib: CM != 8 (not deflate).")
+            If (((cmf << 8) + flg) Mod 31) <> 0 Then Throw New InvalidDataException("Zlib: invalid CMF/FLG header (mod31).")
 
             Dim inflater As New Inflater(noHeader:=False)
             inflater.SetInput(packed)
@@ -305,7 +306,7 @@ Namespace BethesdaArchive.Core
             End While
 
             If total <> expected Then
-                Throw New InvalidDataException($"Zlib: tamaño descomprimido {total} != esperado {expected}.")
+                Throw New InvalidDataException($"Zlib: decompressed size {total} != expected {expected}.")
             End If
             ' NO chequear inflater.IsFinished acá. El chunk header del BA2 trae el tamaño descomprimido
             ' EXACTO, así que el truncamiento ya está cubierto arriba (total <> expected). El inflater se
@@ -322,15 +323,15 @@ Namespace BethesdaArchive.Core
         ''' - Exige output de tamaño exacto y fin de stream.
         ''' </summary>
         Friend Function DeflateRawDecompressStrict(packed As Byte(), expected As Integer) As Byte()
-            If expected <= 0 Then Throw New InvalidDataException("DeflateRaw: 'expected' debe ser > 0.")
-            If packed Is Nothing OrElse packed.Length = 0 Then Throw New InvalidDataException("DeflateRaw: buffer vacío.")
+            If expected <= 0 Then Throw New InvalidDataException("DeflateRaw: 'expected' must be > 0.")
+            If packed Is Nothing OrElse packed.Length = 0 Then Throw New InvalidDataException("DeflateRaw: empty buffer.")
 
             ' Si detectás header zlib, consideralo un error aquí (es RAW)
             If packed.Length >= 2 Then
                 Dim cmf As Integer = packed(0)
                 Dim flg As Integer = packed(1)
                 Dim looksZlib As Boolean = ((cmf And &HF) = 8) AndAlso ((((cmf << 8) + flg) Mod 31) = 0)
-                If looksZlib Then Throw New InvalidDataException("DeflateRaw: se detectó header zlib (usar ZlibDecompressStrict).")
+                If looksZlib Then Throw New InvalidDataException("DeflateRaw: a zlib header was found (use ZlibDecompressStrict).")
             End If
 
             Dim inflater As New Inflater(noHeader:=True)
@@ -343,13 +344,13 @@ Namespace BethesdaArchive.Core
             End While
 
             If total <> expected Then
-                Throw New InvalidDataException($"DeflateRaw: tamaño descomprimido {total} != esperado {expected}.")
+                Throw New InvalidDataException($"DeflateRaw: decompressed size {total} != expected {expected}.")
             End If
             If Not inflater.IsFinished Then
-                Throw New InvalidDataException("DeflateRaw: flujo truncado (no alcanzó estado Finished).")
+                Throw New InvalidDataException("DeflateRaw: truncated stream (it did not reach the Finished state).")
             End If
             If inflater.RemainingInput <> 0 Then
-                Throw New InvalidDataException("DeflateRaw: quedaron bytes extra tras terminar (input no consumido).")
+                Throw New InvalidDataException("DeflateRaw: extra bytes left at the end (input not consumed).")
             End If
 
             Return outBytes
@@ -429,9 +430,9 @@ Namespace BethesdaArchive.Core
         Private Sub Open()
             ' --- Header ---
             _hdr.Magic = _br.ReadUInt32()
-            If _hdr.Magic <> &H415342UI Then Throw New InvalidDataException("BSA: magic inválido")
+            If _hdr.Magic <> &H415342UI Then Throw New InvalidDataException("BSA: invalid magic")
             _hdr.Version = _br.ReadUInt32()
-            If _hdr.Version <> &H69UI Then Throw New NotSupportedException("BSA: sólo SSE v105")
+            If _hdr.Version <> &H69UI Then Throw New NotSupportedException("BSA: only SSE v105")
             _hdr.HeaderSize = _br.ReadUInt32()         ' 0x24
             _hdr.ArchiveFlags = _br.ReadUInt32()
             _hdr.FolderCount = _br.ReadUInt32()
@@ -573,14 +574,14 @@ Namespace BethesdaArchive.Core
             Dim hasEmbeddedName As Boolean = r.HasEmbeddedName
             If hasEmbeddedName Then
                 Dim nameLen As Integer = _fs.ReadByte()
-                If nameLen < 0 Then Throw New EndOfStreamException("BSA: EOF leyendo longitud de nombre embebido.")
+                If nameLen < 0 Then Throw New EndOfStreamException("BSA: EOF reading the length of the embedded name.")
                 If _fs.Position + nameLen > _fs.Length Then
-                    Throw New EndOfStreamException("BSA: nombre embebido excede el archivo.")
+                    Throw New EndOfStreamException("BSA: the embedded name goes past the end of the file.")
                 End If
                 If nameLen > 0 Then _fs.Position += nameLen
                 ' Descontar: byte de longitud + bytes del nombre. Validar en Long para no
                 ' underflowear el UInteger si el header trae un tamaño inválido.
-                If CLng(sizeWork) < CLng(nameLen + 1) Then Throw New InvalidDataException("BSA: tamaño de entrada inválido")
+                If CLng(sizeWork) < CLng(nameLen + 1) Then Throw New InvalidDataException("BSA: invalid entry size")
                 sizeWork -= CUInt(nameLen + 1)
             End If
 
@@ -588,18 +589,18 @@ Namespace BethesdaArchive.Core
             Dim isComp As Boolean = r.Compressed
             Dim uncompLen As UInteger = 0UI
             If isComp Then
-                If sizeWork < 4UI Then Throw New InvalidDataException("BSA: size < 4 en archivo comprimido.")
+                If sizeWork < 4UI Then Throw New InvalidDataException("BSA: size < 4 in a compressed file.")
                 uncompLen = _br.ReadUInt32() ' u32 LE de tamaño descomprimido
-                If uncompLen = 0UI Then Throw New InvalidDataException("BSA: tamaño descomprimido = 0.")
+                If uncompLen = 0UI Then Throw New InvalidDataException("BSA: decompressed size = 0.")
                 sizeWork -= 4UI ' restar antes de limpiar flags
             End If
 
             ' 5) Leer payload
             Dim payloadLen As Integer = CInt(sizeWork)
-            If payloadLen < 0 Then Throw New InvalidDataException("BSA: payloadLen negativo.")
+            If payloadLen < 0 Then Throw New InvalidDataException("BSA: negative payloadLen.")
             Dim payload As Byte() = If(payloadLen > 0, _br.ReadBytes(payloadLen), Array.Empty(Of Byte)())
             If payload.Length <> payloadLen Then
-                Throw New EndOfStreamException($"BSA: lectura corta del payload (read={payload.Length}, need={payloadLen}).")
+                Throw New EndOfStreamException($"BSA: short read of the payload (read={payload.Length}, need={payloadLen}).")
             End If
 
             ' 7) No comprimido → devolver
@@ -635,30 +636,30 @@ Namespace BethesdaArchive.Core
 
             If r.HasEmbeddedName Then
                 Dim nameLen As Integer = _fs.ReadByte()
-                If nameLen < 0 Then Throw New EndOfStreamException("BSA: EOF leyendo longitud de nombre embebido.")
+                If nameLen < 0 Then Throw New EndOfStreamException("BSA: EOF reading the length of the embedded name.")
                 If _fs.Position + nameLen > _fs.Length Then
-                    Throw New EndOfStreamException("BSA: nombre embebido excede el archivo.")
+                    Throw New EndOfStreamException("BSA: the embedded name goes past the end of the file.")
                 End If
                 If nameLen > 0 Then _fs.Position += nameLen
                 ' Validar en Long antes de restar para no underflowear el UInteger.
-                If CLng(sizeWork) < CLng(nameLen + 1) Then Throw New InvalidDataException("BSA: tamaño de entrada inválido")
+                If CLng(sizeWork) < CLng(nameLen + 1) Then Throw New InvalidDataException("BSA: invalid entry size")
                 sizeWork -= CUInt(nameLen + 1)
             End If
 
             Dim isComp As Boolean = r.Compressed
             Dim uncompLen As UInteger = 0UI
             If isComp Then
-                If sizeWork < 4UI Then Throw New InvalidDataException("BSA: size < 4 en archivo comprimido.")
+                If sizeWork < 4UI Then Throw New InvalidDataException("BSA: size < 4 in a compressed file.")
                 uncompLen = _br.ReadUInt32()
-                If uncompLen = 0UI Then Throw New InvalidDataException("BSA: tamaño descomprimido = 0.")
+                If uncompLen = 0UI Then Throw New InvalidDataException("BSA: decompressed size = 0.")
                 sizeWork -= 4UI
             End If
 
             Dim payloadLen As Integer = CInt(sizeWork)
-            If payloadLen < 0 Then Throw New InvalidDataException("BSA: payloadLen negativo.")
+            If payloadLen < 0 Then Throw New InvalidDataException("BSA: negative payloadLen.")
             Dim payload As Byte() = If(payloadLen > 0, _br.ReadBytes(payloadLen), Array.Empty(Of Byte)())
             If payload.Length <> payloadLen Then
-                Throw New EndOfStreamException($"BSA: lectura corta del payload (read={payload.Length}, need={payloadLen}).")
+                Throw New EndOfStreamException($"BSA: short read of the payload (read={payload.Length}, need={payloadLen}).")
             End If
 
             ' For BSA, "compressed payload" means the LZ4 frame bytes (without the leading u32
@@ -700,7 +701,7 @@ Namespace BethesdaArchive.Core
 
             Dim decompSize As UInteger = 0
             If r.Compressed Then
-                If sizeWork < 4 Then Throw New InvalidDataException("BSA: bloque comprimido < 4 bytes (sin u32 decompSize).")
+                If sizeWork < 4 Then Throw New InvalidDataException("BSA: compressed block < 4 bytes (no u32 decompSize).")
                 ' Single 4-byte read at the position right after the BSTRING. Cheap.
                 _fs.Position = cursor
                 decompSize = _br.ReadUInt32()
@@ -708,7 +709,7 @@ Namespace BethesdaArchive.Core
                 sizeWork -= 4
             End If
 
-            If sizeWork < 0 Then Throw New InvalidDataException("BSA: tamaño de payload negativo tras descontar overhead.")
+            If sizeWork < 0 Then Throw New InvalidDataException("BSA: negative payload size after discounting the overhead.")
 
             Return New PayloadStreamSource With {
                 .SourceStream = _fs,
@@ -854,23 +855,23 @@ Namespace BethesdaArchive.Core
             ''' size exact (ZlibStrict / Lz4Strict).</summary>
             Private Shared Function ReadChunk(fs As Stream, hdr As Ba2Header, ch As Chunk, upTo As Integer?) As Byte()
                 If CLng(ch.Offset) < 0 OrElse CLng(ch.Offset) >= fs.Length Then
-                    Throw New InvalidDataException($"BA2.GNRL: offset fuera de rango (offset={ch.Offset}).")
+                    Throw New InvalidDataException($"BA2.GNRL: offset out of range (offset={ch.Offset}).")
                 End If
                 fs.Position = CLng(ch.Offset)
 
                 Dim isComp As Boolean = (ch.CompressedSize <> 0UI)
                 Dim needUL As ULong = If(isComp, CULng(ch.CompressedSize), CULng(ch.DecompressedSize))
                 If needUL > CULng(Integer.MaxValue) Then
-                    Throw New InvalidDataException($"BA2.GNRL: tamaño de chunk excede Int32 (need={needUL}).")
+                    Throw New InvalidDataException($"BA2.GNRL: chunk size exceeds Int32 (need={needUL}).")
                 End If
                 Dim need As Integer = CInt(needUL)
                 ' Verificar el rango completo [Offset, Offset+need) (no solo el inicio) en Long
                 ' para no leer fuera del archivo si el header trae un tamaño corrupto.
                 If CLng(ch.Offset) + CLng(need) > fs.Length Then
-                    Throw New InvalidDataException($"BA2.GNRL: chunk excede el archivo (offset={ch.Offset}, need={need}).")
+                    Throw New InvalidDataException($"BA2.GNRL: the chunk goes past the end of the file (offset={ch.Offset}, need={need}).")
                 End If
                 If isComp AndAlso ch.DecompressedSize = 0UI Then
-                    Throw New InvalidDataException("BA2.GNRL: chunk comprimido con DecompressedSize=0 no es válido.")
+                    Throw New InvalidDataException("BA2.GNRL: a compressed chunk with DecompressedSize=0 is not valid.")
                 End If
                 ' What this call returns: the whole chunk, or its first upTo bytes; an uncompressed chunk is read only that far.
                 Dim want As Integer = If(upTo.HasValue, CInt(Math.Min(CLng(upTo.Value), CLng(ch.DecompressedSize))), CInt(ch.DecompressedSize))
@@ -894,7 +895,7 @@ Namespace BethesdaArchive.Core
                 If want > 0 AndAlso outChunk.Length <> want Then
                     ' ajustar o validar
                     If outChunk.Length < want Then
-                        Throw New InvalidDataException($"BA2.GNRL: tamaño descomprimido menor al esperado (got={outChunk.Length}, exp={want}).")
+                        Throw New InvalidDataException($"BA2.GNRL: decompressed size smaller than expected (got={outChunk.Length}, exp={want}).")
                     End If
                     Array.Resize(outChunk, want)
                 End If
@@ -909,20 +910,20 @@ Namespace BethesdaArchive.Core
 
                 Dim ch = Chunks(0)
                 If CLng(ch.Offset) < 0 OrElse CLng(ch.Offset) >= fs.Length Then
-                    Throw New InvalidDataException($"BA2.GNRL: offset fuera de rango (offset={ch.Offset}).")
+                    Throw New InvalidDataException($"BA2.GNRL: offset out of range (offset={ch.Offset}).")
                 End If
                 fs.Position = CLng(ch.Offset)
 
                 Dim isComp As Boolean = (ch.CompressedSize <> 0UI)
                 Dim needUL As ULong = If(isComp, CULng(ch.CompressedSize), CULng(ch.DecompressedSize))
                 If needUL > CULng(Integer.MaxValue) Then
-                    Throw New InvalidDataException($"BA2.GNRL: tamaño de chunk excede Int32 (need={needUL}).")
+                    Throw New InvalidDataException($"BA2.GNRL: chunk size exceeds Int32 (need={needUL}).")
                 End If
 
                 Dim need As Integer = CInt(needUL)
                 ' Verificar el rango completo [Offset, Offset+need) en Long antes de leer.
                 If CLng(ch.Offset) + CLng(need) > fs.Length Then
-                    Throw New InvalidDataException($"BA2.GNRL: chunk excede el archivo (offset={ch.Offset}, need={need}).")
+                    Throw New InvalidDataException($"BA2.GNRL: the chunk goes past the end of the file (offset={ch.Offset}, need={need}).")
                 End If
                 Dim packed As Byte() = If(need > 0, New Byte(need - 1) {}, Array.Empty(Of Byte)())
                 If need > 0 Then ReadExact(fs, packed, 0, need)
@@ -1022,17 +1023,17 @@ Namespace BethesdaArchive.Core
                         ' chunks no traían guarda de offset y un header corrupto podía hacer
                         ' Position/Read fuera del archivo.
                         If CLng(ch.Offset) < 0 OrElse CLng(ch.Offset) >= fs.Length Then
-                            Throw New InvalidDataException($"BA2.DX10: offset fuera de rango (offset={ch.Offset}).")
+                            Throw New InvalidDataException($"BA2.DX10: offset out of range (offset={ch.Offset}).")
                         End If
                         fs.Position = CLng(ch.Offset)
                         Dim isComp As Boolean = (ch.CompressedSize <> 0UI)
                         Dim needUL As ULong = If(isComp, CULng(ch.CompressedSize), CULng(ch.DecompressedSize))
                         If needUL > CULng(Integer.MaxValue) Then
-                            Throw New InvalidDataException($"BA2.DX10: tamaño de chunk excede Int32 (need={needUL}).")
+                            Throw New InvalidDataException($"BA2.DX10: chunk size exceeds Int32 (need={needUL}).")
                         End If
                         Dim need As Integer = CInt(needUL)
                         If CLng(ch.Offset) + CLng(need) > fs.Length Then
-                            Throw New InvalidDataException($"BA2.DX10: chunk excede el archivo (offset={ch.Offset}, need={need}).")
+                            Throw New InvalidDataException($"BA2.DX10: the chunk goes past the end of the file (offset={ch.Offset}, need={need}).")
                         End If
 
                         Dim packed = If(need > 0, New Byte(need - 1) {}, Array.Empty(Of Byte)())
@@ -1049,11 +1050,11 @@ Namespace BethesdaArchive.Core
                             outChunk = packed
                         End If
                         If isComp AndAlso ch.DecompressedSize = 0UI Then
-                            Throw New InvalidDataException("BA2.DX10: chunk comprimido con DecompressedSize=0 no es válido.")
+                            Throw New InvalidDataException("BA2.DX10: a compressed chunk with DecompressedSize=0 is not valid.")
                         End If
                         If ch.DecompressedSize > 0UI AndAlso outChunk.Length <> CInt(ch.DecompressedSize) Then
                             If outChunk.Length < CInt(ch.DecompressedSize) Then
-                                Throw New InvalidDataException($"BA2.DX10: tamaño descomprimido menor al esperado (got={outChunk.Length}, exp={ch.DecompressedSize}).")
+                                Throw New InvalidDataException($"BA2.DX10: decompressed size smaller than expected (got={outChunk.Length}, exp={ch.DecompressedSize}).")
                             End If
                             Array.Resize(outChunk, CInt(ch.DecompressedSize))
                         End If
@@ -1074,20 +1075,20 @@ Namespace BethesdaArchive.Core
 
                 Dim ch = Chunks(0)
                 If CLng(ch.Offset) < 0 OrElse CLng(ch.Offset) >= fs.Length Then
-                    Throw New InvalidDataException($"BA2.DX10: offset fuera de rango (offset={ch.Offset}).")
+                    Throw New InvalidDataException($"BA2.DX10: offset out of range (offset={ch.Offset}).")
                 End If
                 fs.Position = CLng(ch.Offset)
 
                 Dim isComp As Boolean = (ch.CompressedSize <> 0UI)
                 Dim needUL As ULong = If(isComp, CULng(ch.CompressedSize), CULng(ch.DecompressedSize))
                 If needUL > CULng(Integer.MaxValue) Then
-                    Throw New InvalidDataException($"BA2.DX10: tamaño de chunk excede Int32 (need={needUL}).")
+                    Throw New InvalidDataException($"BA2.DX10: chunk size exceeds Int32 (need={needUL}).")
                 End If
 
                 Dim need As Integer = CInt(needUL)
                 ' Verificar el rango completo [Offset, Offset+need) en Long antes de leer.
                 If CLng(ch.Offset) + CLng(need) > fs.Length Then
-                    Throw New InvalidDataException($"BA2.DX10: chunk excede el archivo (offset={ch.Offset}, need={need}).")
+                    Throw New InvalidDataException($"BA2.DX10: the chunk goes past the end of the file (offset={ch.Offset}, need={need}).")
                 End If
                 Dim packed As Byte() = If(need > 0, New Byte(need - 1) {}, Array.Empty(Of Byte)())
                 If need > 0 Then ReadExact(fs, packed, 0, need)
@@ -1120,7 +1121,7 @@ Namespace BethesdaArchive.Core
         Private Sub Open()
             ' Magic "BTDX"
             Dim magic = Encoding.ASCII.GetString(_br.ReadBytes(4))
-            If magic <> "BTDX" Then Throw New InvalidDataException("BA2: magic inválido")
+            If magic <> "BTDX" Then Throw New InvalidDataException("BA2: invalid magic")
 
             _hdr.Version = _br.ReadUInt32()
 
@@ -1129,7 +1130,7 @@ Namespace BethesdaArchive.Core
                 Case "GNRL" : _hdr.Type = Ba2Type.GNRL
                 Case "DX10" : _hdr.Type = Ba2Type.DX10
                 Case "GNMF" : _hdr.Type = Ba2Type.GNMF
-                Case Else : Throw New InvalidDataException("BA2: tipo desconocido " & typeStr)
+                Case Else : Throw New InvalidDataException("BA2: unknown type " & typeStr)
             End Select
 
             _hdr.NumFiles = _br.ReadUInt32()
@@ -1154,7 +1155,7 @@ Namespace BethesdaArchive.Core
                 Select Case _hdr.Type
                     Case Ba2Type.GNRL
                         If chunkHdrSize <> CUShort(16) AndAlso chunkHdrSize <> CUShort(20) Then
-                            Throw New NotSupportedException($"BA2.GNRL: chunk header size inesperado ({chunkHdrSize}).")
+                            Throw New NotSupportedException($"BA2.GNRL: unexpected chunk header size ({chunkHdrSize}).")
                         End If
                         Dim e As New EntryGNRL With {
                             .Index = CInt(i),
@@ -1171,7 +1172,7 @@ Namespace BethesdaArchive.Core
                             ' Sentinel SIEMPRE va inmediatamente después del header base.
                             Dim s As UInteger = _br.ReadUInt32()   ' +4 = 20 consumidos
                             If s <> &HBAADF00DUI Then
-                                Throw New InvalidDataException($"BA2.GNRL: sentinel inválido (0x{s:X8}).")
+                                Throw New InvalidDataException($"BA2.GNRL: invalid sentinel (0x{s:X8}).")
                             End If
                             ch.Sentinel = s
                             e.Chunks.Add(ch)
@@ -1182,7 +1183,7 @@ Namespace BethesdaArchive.Core
 
                     Case Ba2Type.DX10
                         If chunkHdrSize <> CUShort(24) AndAlso chunkHdrSize <> CUShort(20) Then
-                            Throw New NotSupportedException($"BA2.DX10: chunk header size inesperado ({chunkHdrSize}).")
+                            Throw New NotSupportedException($"BA2.DX10: unexpected chunk header size ({chunkHdrSize}).")
                         End If
 
                         Dim e As New EntryDX10 With {
@@ -1212,7 +1213,7 @@ Namespace BethesdaArchive.Core
                                 ' Sentinel forma parte del header “declarado”
                                 s = _br.ReadUInt32()               ' +4 = 24
                                 If s <> &HBAADF00DUI Then
-                                    Throw New InvalidDataException($"BA2.DX10: sentinel inválido (0x{s:X8}).")
+                                    Throw New InvalidDataException($"BA2.DX10: invalid sentinel (0x{s:X8}).")
                                 End If
                             Else
                                 ' chunkHdrSize=20: algunos siguen poniendo el sentinel inmediatamente después.
@@ -1235,7 +1236,7 @@ Namespace BethesdaArchive.Core
                         _entries.Add(e)
 
                     Case Else
-                        Throw New NotSupportedException("BA2: GNMF fuera de alcance")
+                        Throw New NotSupportedException("BA2: GNMF is out of scope")
                 End Select
             Next
 
@@ -1370,7 +1371,7 @@ Namespace BethesdaArchive.Core
                 }
             End If
 
-            Throw New NotSupportedException("BA2: tipo de entry no soportado por GetPayloadSource.")
+            Throw New NotSupportedException("BA2: entry type not supported by GetPayloadSource.")
         End Function
 
         Public ReadOnly Property Ba2HeaderVersion As UInteger? Implements IArchiveImpl.Ba2HeaderVersion
@@ -1387,7 +1388,7 @@ Namespace BethesdaArchive.Core
             Dim read As Integer = 0
             While read < count
                 Dim n = s.Read(buf, offset + read, count - read)
-                If n <= 0 Then Throw New EndOfStreamException($"Faltan {count - read} bytes.")
+                If n <= 0 Then Throw New EndOfStreamException($"{count - read} bytes missing.")
                 read += n
             End While
         End Sub
